@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Photo Booth Pro MAX UI</title>
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+        color: white;
+        margin: 0;
+      }
+
+      h1 {
+        text-align: center;
+        padding: 15px;
+      }
+
+      .container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .camera-box {
+        background: #020617;
+        padding: 15px;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      video {
+        width: 400px;
+        border-radius: 15px;
+      }
+
+      canvas {
+        display: none;
+      }
+
+      #preview {
+        margin-top: 10px;
+        width: 400px;
+        border-radius: 15px;
+      }
+
+      .panel {
+        background: #020617;
+        margin-top: 15px;
+        padding: 15px;
+        border-radius: 15px;
+        width: 420px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.4);
+      }
+
+      button,
+      select,
+      input {
+        padding: 8px;
+        margin: 5px;
+        border-radius: 8px;
+        border: none;
+      }
+
+      button {
+        background: #2563eb;
+        color: white;
+      }
+
+      button:hover {
+        background: #1d4ed8;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .backgrounds img {
+        width: 70px;
+        margin: 5px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+
+      .backgrounds img:hover {
+        outline: 2px solid yellow;
+      }
+
+      .filters button {
+        background: #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>📸 Photo Booth Pro MAX</h1>
+
+    <div class="container">
+      <div class="camera-box">
+        <video id="video" autoplay playsinline muted></video>
+        <img id="preview" style="display: none" />
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <select id="cameraSelect"></select>
+          <select id="resolution">
+            <option value="hd">HD</option>
+            <option value="fullhd" selected>Full HD</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <button type="button" onclick="startCamera()">Start</button>
+          <button type="button" onclick="switchCamera()">Switch</button>
+          <button type="button" onclick="mirrorToggle()">Mirror</button>
+        </div>
+
+        <div class="row">
+          <button type="button" onclick="startCountdown()">Timer</button>
+          <button type="button" onclick="takePhoto()">Foto</button>
+          <button type="button" onclick="downloadPhoto()">Download</button>
+          <button type="button" onclick="deletePhoto()">Hapus</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>🎨 Filter</h3>
+        <div class="row filters">
+          <button type="button" onclick="setFilter('none')">Normal</button>
+          <button type="button" onclick="setFilter('grayscale(1)')">B&W</button>
+          <button type="button" onclick="setFilter('sepia(1)')">Vintage</button>
+          <button type="button" onclick="setFilter('contrast(2)')">
+            Contrast
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>🖼️ Background</h3>
+        <input type="file" onchange="uploadBG(event)" />
+        <div class="backgrounds row">
+          <img
+            src="https://picsum.photos/id/1015/300/200"
+            onclick="setBackground(this.src)"
+          />
+          <img
+            src="https://picsum.photos/id/1016/300/200"
+            onclick="setBackground(this.src)"
+          />
+          <img
+            src="https://picsum.photos/id/1018/300/200"
+            onclick="setBackground(this.src)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+      let video = document.getElementById("video");
+      let canvas = document.getElementById("canvas");
+      let ctx = canvas.getContext("2d");
+      let preview = document.getElementById("preview");
+      let currentStream,
+        devices = [],
+        currentDeviceIndex = 0;
+      let selectedBackground = null,
+        currentFilter = "none",
+        mirror = false,
+        lastPhoto = null;
+
+      // Ambil daftar kamera
+      async function getCameras() {
+        devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+          (d) => d.kind === "videoinput",
+        );
+        let select = document.getElementById("cameraSelect");
+        select.innerHTML = "";
+        devices.forEach((d, i) => {
+          let opt = document.createElement("option");
+          opt.value = i;
+          opt.text = d.label || `Kamera ${i + 1}`;
+          select.appendChild(opt);
+        });
+      }
+
+      // Mulai kamera
+      async function startCamera() {
+        try {
+          if (currentStream) currentStream.getTracks().forEach((t) => t.stop());
+
+          let res = document.getElementById("resolution").value;
+          let size =
+            res === "hd"
+              ? { width: 1280, height: 720 }
+              : { width: 1920, height: 1080 };
+
+          let constraints = {
+            video: {
+              ...size,
+              deviceId: { exact: devices[currentDeviceIndex]?.deviceId },
+            },
+          };
+
+          currentStream =
+            await navigator.mediaDevices.getUserMedia(constraints);
+          video.srcObject = currentStream;
+          await video.play();
+        } catch (err) {
+          console.error("Error membuka kamera:", err);
+          alert("Gagal membuka kamera: " + err.message);
+        }
+      }
+
+      // Switch kamera
+      function switchCamera() {
+        if (devices.length > 1) {
+          currentDeviceIndex = (currentDeviceIndex + 1) % devices.length;
+          document.getElementById("cameraSelect").value = currentDeviceIndex;
+          startCamera();
+        }
+      }
+
+      // Filter & mirror
+      function setFilter(f) {
+        currentFilter = f;
+        video.style.filter = f;
+      }
+      function mirrorToggle() {
+        mirror = !mirror;
+        video.style.transform = mirror ? "scaleX(-1)" : "scaleX(1)";
+      }
+
+      // Background
+      function setBackground(src) {
+        selectedBackground = new Image();
+        selectedBackground.crossOrigin = "anonymous";
+        selectedBackground.src = src;
+      }
+
+      function uploadBG(e) {
+        let file = e.target.files[0];
+        let reader = new FileReader();
+        reader.onload = () => setBackground(reader.result);
+        reader.readAsDataURL(file);
+      }
+
+      // Gambar frame ke canvas
+      function drawFrame() {
+        if (!video.videoWidth) return;
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (selectedBackground && selectedBackground.complete) {
+          ctx.drawImage(selectedBackground, 0, 0, canvas.width, canvas.height);
+        }
+
+        let w = canvas.width * 0.6;
+        let h = canvas.height * 0.6;
+        let x = (canvas.width - w) / 2;
+        let y = (canvas.height - h) / 2;
+
+        ctx.filter = currentFilter;
+
+        if (mirror) {
+          ctx.save();
+          ctx.translate(x + w, y);
+          ctx.scale(-1, 1);
+          ctx.drawImage(video, 0, 0, w, h);
+          ctx.restore();
+        } else {
+          ctx.drawImage(video, x, y, w, h);
+        }
+
+        ctx.filter = "none";
+      }
+
+      // Ambil foto
+      function takePhoto() {
+        drawFrame();
+        lastPhoto = canvas.toDataURL("image/png");
+        preview.src = lastPhoto;
+        preview.style.display = "block";
+      }
+
+      // Countdown timer
+      function startCountdown() {
+        let i = 3;
+        let interval = setInterval(() => {
+          document.title = `${i}`;
+          i--;
+          if (i < 0) {
+            clearInterval(interval);
+            document.title = "📸 Photo Booth";
+            takePhoto();
+          }
+        }, 1000);
+      }
+
+      // Download & delete
+      function downloadPhoto() {
+        if (!lastPhoto) {
+          alert("Ambil foto dulu!");
+          return;
+        }
+        let link = document.createElement("a");
+        link.download = "photo.png";
+        link.href = lastPhoto;
+        link.click();
+      }
+
+      function deletePhoto() {
+        lastPhoto = null;
+        preview.style.display = "none";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // Loop frame real-time
+      function loopFrame() {
+        drawFrame();
+        requestAnimationFrame(loopFrame);
+      }
+
+      // Init
+      getCameras().then(() => {
+        setTimeout(() => {
+          startCamera();
+          loopFrame();
+        }, 500);
+      });
+    </script>
+  </body>
+</html>
